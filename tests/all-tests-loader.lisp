@@ -9,9 +9,7 @@
 
 (setf 5am:*on-error* (if (in-repl-p) :debug :backtrace))
 
-(let ((ok (and (5am:run! 'morphenator-core-tests:morphenator-core-suite)
-               (progn
-                 (5am:run! 'morphenator-core-tests:morphenator-core-suite)))))
+(let ((ok (and (5am:run! 'morphenator-core-tests:morphenator-core-suite))))
   (if (in-repl-p)
       (warn "Finished running the tests in REPL (all passed: ~A)" ok)
       (progn
