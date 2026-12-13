@@ -1,0 +1,58 @@
+(in-package #:morphenator-core-tests)
+
+(in-suite morphenator-core-suite)
+
+(test color-parsing-and-cache
+  (clear-rgba-cache)
+  (is (= 4 (length (rgba-for-color "cornflower blue"))))
+  (is (= 4 (length (rgba-for-color "#ff00aa"))))
+  (is (= 4 (length (rgba-for-color "#0f8"))))
+  (is (= 4 (length (rgba-for-color "#11223380"))))
+  (signals error (rgba-for-color "not-a-real-color"))
+  (signals error (rgba-for-color "#12345")))
+
+(test damage-rect-normalization-and-clamping
+  (is (equal '(:x 10 :y 20 :w 30 :h 40)
+             (normalize-damage-rect '(10 20 30 40))))
+  (is (null (normalize-damage-rect '(:x 0 :y 0 :w 0 :h 10))))
+  (is (equal '(:x 0 :y 10 :w 20 :h 30)
+             (clamp-damage-rect '(:x -10 :y 10 :w 30 :h 30) 20 50)))
+  (is (equal '(:x 5 :y 5 :w 25 :h 35)
+             (bounding-damage-rect '((:x 5 :y 10 :w 10 :h 20)
+                                     (:x 15 :y 5 :w 15 :h 35))))))
+
+(test headless-host-damage-flush
+  (let ((host (make-instance 'headless-host :width 320 :height 240))
+        (seen-rects nil))
+    (defmethod request-redraw ((h headless-host) &optional damage-rects)
+      (setf seen-rects damage-rects))
+    (is (not (has-pending-damage-p host)))
+    (note-damage host '(10 20 50 60))
+    (is (has-pending-damage-p host))
+    (flush-damage host)
+    (is (not (has-pending-damage-p host)))
+    (is (equal '((:x 10 :y 20 :w 50 :h 60)) seen-rects))))
+
+(test offscreen-snapshot-writes-png
+  (let ((png-path (merge-pathnames
+                   (format nil "mc-snapshot-test-~D.png" (get-universal-time))
+                   (uiop:temporary-directory))))
+    (unwind-protect
+         (let ((written (capture-snapshot
+                         (lambda (_surface w h)
+                           (declare (ignore _surface))
+                           (is (not (null (active-cairo-context))))
+                           (set-rgba "cornflower blue")
+                           (cairo:rectangle 0 0 w h)
+                           (cairo:fill-path)
+                           (set-rgba "yellow")
+                           (cairo:rectangle 20 20 (- w 40) (- h 40))
+                           (cairo:fill-path))
+                         :width 160
+                         :height 120
+                         :png-path png-path)))
+           (is (not (null written)))
+           (is (not (null (probe-file written))))
+           (is (> (file-length (open written :direction :input :element-type '(unsigned-byte 8))) 0)))
+      (when (probe-file png-path)
+        (delete-file png-path)))))
