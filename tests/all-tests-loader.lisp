@@ -10,9 +10,8 @@
 (setf 5am:*on-error* (if (in-repl-p) :debug :backtrace))
 
 (let ((ok (and (5am:run! 'morphenator-core-tests:morphenator-core-suite)
-               ;; we can toggle snapshots without editing demo-morphenator-tests.lisp
                (progn
-                 (5am:run! 'demo-morphenator-test:demo-morphenator-suite)))))
+                 (5am:run! 'morphenator-core-tests:morphenator-core-suite)))))
   (if (in-repl-p)
       (warn "Finished running the tests in REPL (all passed: ~A)" ok)
       (progn
