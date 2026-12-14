@@ -1,3 +1,232 @@
 * Morphenator-core
 
-TODO: add more information later
+Headless Cairo drawing, color parsing, display-host protocol, and snapshot foundation for the Morphic system.
+
+** Overview
+
+morphenator-core provides the low-level rendering and display-host primitives used by Morphic-based applications. It is deliberately headless — it has no dependency on a window system or GUI toolkit — so it can be used for offscreen rendering, automated testing, and as a backend-agnostic foundation for real display hosts.
+
+The system is built on:
+
+    + cl-cairo2 for all 2D drawing
+
+    + defclass-std for class definition sugar
+
+    + UIOP (bundled with ASDF) for portable filesystem operations
+
+** Installation
+
+Load the system with ASDF:
+
+#+begin_src lisp
+(asdf:load-system :morphenator-core)
+#+end_src
+
+The test suite is a separate system:
+
+#+begin_src lisp
+(asdf:load-system :morphenator-core/tests)
+#+end_src
+
+** Dependencies
+
+    + A Common Lisp implementation (developed and tested with SBCL)
+
+    + ASDF 3+
+
+    + cl-cairo2 (and its Cairo bindings)
+
+    + defclass-std
+
+    + fiveam (tests only)
+
+** Usage
+
+*** Colors
+
+Named colors and hex strings are parsed into (R G B A) lists of floats in 0.0–1.0, matching CAIRO:SET-SOURCE-RGBA. Parsed colors are cached.
+lisp
+
+(mc:rgba-for-color "cornflower blue")  ; => (0.392 0.584 0.929 1.0)
+(mc:rgba-for-color "#ff00aa")          ; => (1.0 0.0 0.667 1.0)
+(mc:rgba-for-color "#0f8")             ; => (0.0 1.0 0.533 1.0)
+(mc:rgba-for-color "#11223380")        ; => (0.067 0.133 0.2 0.502)
+
+;; Set the current Cairo source color
+(mc:set-rgba "cornflower blue")
+
+Supported formats:
+| Format      | Example     | Notes                  |
+|-------------+-------------+------------------------|
+| Named color | "yellow"    | See *NAMED-COLORS*     |
+| #RGB        | "#0f8"      | Short hex, alpha = 1.0 |
+| #RRGGBB     | "#ff00aa"   | Full hex, alpha = 1.0  |
+| #RRGGBBAA   | "#11223380" | Full hex with alpha    |
+
+Unknown names and malformed hex strings signal an error. Use clear-rgba-cache to empty the cache.
+
+*** Damage rectangles
+
+Damage rectangles are plists of the form (:x X :y Y :w W :h H). Helpers normalize, expand, clip, and merge them:
+
+#+begin_src lisp
+(mc:normalize-damage-rect '(10 20 30 40))
+;; => (:x 10 :y 20 :w 30 :h 40)
+
+(mc:normalize-damage-rect '(:x 0 :y 0 :w 0 :h 10))
+;; => NIL   (zero-area rects are dropped)
+
+(mc:expand-damage-rect '(:x 10 :y 10 :w 20 :h 20) 5)
+;; => (:x 5 :y 5 :w 30 :h 30)
+
+(mc:clamp-damage-rect '(:x -10 :y 10 :w 30 :h 30) 20 50)
+;; => (:x 0 :y 10 :w 20 :h 30)
+
+(mc:bounding-damage-rect '((:x 5 :y 10 :w 10 :h 20)
+                           (:x 15 :y 5 :w 15 :h 35)))
+;; => (:x 5 :y 5 :w 25 :h 35)
+#+end_src
+
+Both list form (x y w h) and plist form are accepted on input; normalization always produces a plist.
+
+*** Display host protocol
+
+display-host is the base class for anything that can present a canvas. headless-host is a no-op backend useful for tests and offscreen work.
+
+#+begin_src lisp
+(defparameter *host* (make-instance 'mc:headless-host :width 320 :height 240))
+
+(mc:note-damage *host* '(10 20 50 60))
+(mc:has-pending-damage-p *host*)      ; => T
+(mc:pending-damage *host*)            ; => ((:x 10 :y 20 :w 50 :h 60))
+
+(mc:flush-damage *host*)              ; consumes damage and calls REQUEST-REDRAW
+(mc:has-pending-damage-p *host*)      ; => NIL
+#+end_src
+
+Key generics and functions:
+
+    + host-dimensions, set-host-dimensions — query/set the canvas size
+
+    + note-damage, note-full-damage — queue damage
+
+    + has-pending-damage-p, pending-damage, clear-damage — inspect/clear the queue
+
+    + flush-damage — consume the queue and invoke request-redraw
+
+    + request-redraw, focus-host — overridable backend hooks
+
+Specialize request-redraw (and focus-host) on your own display-host subclass to connect a real backend.
+
+*** Offscreen rendering and snapshots
+
+Render to an offscreen Cairo image surface and optionally write a PNG:
+
+#+begin_src lisp
+(mc:capture-snapshot
+  (lambda (surface w h)
+    (declare (ignore surface))
+    (mc:set-rgba "cornflower blue")
+    (cairo:rectangle 0 0 w h)
+    (cairo:fill-path)
+    (mc:set-rgba "yellow")
+    (cairo:rectangle 20 20 (- w 40) (- h 40))
+    (cairo:fill-path))
+  :width 160
+  :height 120
+  :png-path "/tmp/snapshot.png")
+#+end_src
+
+While draw-fn runs, cairo:*context* is bound to the offscreen context, so all normal cl-cairo2 drawing calls work as expected. (mc:active-cairo-context) returns that context (or NIL outside drawing).
+
+Lower-level building blocks:
+#+begin_src lisp
+
+;; Raw offscreen surface with CAIRO:*CONTEXT* bound
+(mc:with-offscreen-surface (surface 200 150)
+  (mc:set-rgba "#112233")
+  (cairo:paint)
+  (mc:write-surface-png surface "/tmp/out.png"))
+
+;; Load and draw a PNG
+(mc:with-png-surface (img "/tmp/out.png")
+  (mc:draw-surface img 10 10 :width 100 :height 75 :alpha 0.5))
+
+;; Cached variant
+(mc:get-png-surface "/tmp/out.png")
+(mc:clear-image-surface-cache)
+#+end_src
+
+render-world-snapshot is a convenience wrapper for renderers that take a world object:
+#+begin_src lisp
+(mc:render-world-snapshot world #'render-world :width 800 :height 600 :png-path "world.png")
+#+end_src
+
+*** Clipping helpers
+#+begin_src lisp
+
+(mc:with-clip-rect (10 10 100 100)
+  ;; drawing here is clipped to (10,10)-(110,110)
+  ...)
+
+(mc:with-damage-clip (damage-rects)
+  ;; drawing here is clipped to the union of DAMAGE-RECTS
+  ...)
+#+end_src
+
+Both macros save and restore Cairo state, and are safe to use when no active context exists (the clip is simply skipped).
+
+** API summary
+| Category       | Exports                                                                                                                                                                                                                                                                                                      |
+|----------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Cairo contexts | active-cairo-context, *image-surface-cache*, load-png-surface, get-png-surface, clear-image-surface-cache, with-png-surface, draw-surface                                                                                                                                                                    |
+| Colors         | *named-colors*, clear-rgba-cache, rgba-for-color, set-rgba                                                                                                                                                                                                                                                   |
+| Damage rects   | normalize-damage-rect, normalize-damage-rects, expand-damage-rect, clamp-damage-rect, bounding-damage-rect, with-clip-rect, with-damage-clip                                                                                                                                                                 |
+| Host protocol  | *default-host*, display-host, headless-host, host-width, host-height, host-dimensions, set-host-dimensions, host-damage-rects, active-damage-rects, note-damage, note-full-damage, has-pending-damage-p, pending-damage, clear-damage, flush-damage, request-redraw, focus-host, host-draw-fn, host-event-fn |
+| Snapshots      | with-offscreen-surface, write-surface-png, capture-snapshot, render-world-snapshot                                                                                                                                                                                                                           |
+
+The package is nicknamed mc for convenience.
+
+** Running the tests
+
+From a shell:
+#+begin_src bash
+
+./all-tests-loader.sh
+#+end_src
+
+Or from Lisp:
+#+begin_src lisp
+
+(asdf:test-system :morphenator-core)
+;; or interactively:
+(asdf:load-system :morphenator-core/tests)
+(morphenator-core-tests:run-the-tests)
+#+end_src
+
+all-tests-loader.lisp loads both systems, runs the suite, and exits with status 0 on success or 1 on failure when invoked non-interactively (it detects SLIME/Slynk and stays in the REPL instead of exiting when running interactively).
+
+The suite currently covers color parsing and caching, damage-rect normalization/clamping/merging, headless host damage flushing, and offscreen PNG snapshot writing.
+
+** Project layout
+
+morphenator-core.asd      ASDF system definitions (library + tests)
+packages.lisp             Package definition and exports
+color.lisp                Named colors, hex parsing, RGBA cache
+host.lisp                 display-host / headless-host protocol and damage helpers
+snapshot.lisp             Offscreen surfaces, clipping, PNG I/O, snapshots
+package.lisp              Test package + FiveAM suite definition
+snapshot-tests.lisp       FiveAM tests
+all-tests-loader.lisp     Non-interactive test runner
+all-tests-loader.sh       Shell wrapper for the test runner
+README.org                This file
+
+** License
+
+Unlicense — see the :license field in morphenator-core.asd. This project is released into the public domain.
+
+** Author
+
+Jacek Podkanski — https://github.com/bigos
+
+Homepage: https://github.com/bigos/morphenator-core
