@@ -25,14 +25,20 @@ reviewed = {}
 systems.each do |folder, script|
   new_dirpath = "#{lisp_folder}/#{folder}/tests"
   Dir.chdir new_dirpath
+  zzz = [folder.to_s]
 
   output = `#{new_dirpath}/#{script}`
-  ols = output.lines.select{ |line| ['Did', 'Pass', 'Skip', 'Fail'].collect{ |s| line.index(s) }.any? }
-  reviewed[folder] = ols
+  ols = output.lines.select{ |line| ['rror' 'Did', 'Pass', 'Skip', 'Fail'].collect{ |s| line.index(s) }.any? }
+  if ols.empty?
+    zzz = zzz + ['error']
+  else
+    zzz = zzz + ols
+  end
+  reviewed[folder] = zzz
 end
 
 puts "========================================"
 reviewed.each do |folder, outcomes|
-  puts folder
+  puts ''
   puts outcomes
 end
