@@ -24,4 +24,5 @@
   :components ((:file "package")
                (:file "snapshot-tests"))
   :perform (test-op (op c)
-                    (uiop:symbol-call :morphenator-core-tests :run-the-tests)))
+                    (unless (uiop:symbol-call :morphenator-core-tests :run-the-tests)
+                      (error "morphenator-core tests failed"))))
