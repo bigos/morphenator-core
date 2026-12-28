@@ -18,9 +18,19 @@
 (defclass/std headless-host (display-host)
   ())
 
+(defgeneric host-width (host)
+  (:documentation "Return the current display width for HOST.")
+  (:method ((host display-host))
+    (width host)))
+
+(defgeneric host-height (host)
+  (:documentation "Return the current display height for HOST.")
+  (:method ((host display-host))
+    (height host)))
+
 (defun host-dimensions (host)
   "Return (VALUES width height) for HOST."
-  (values (width host) (height host)))
+  (values (host-width host) (host-height host)))
 
 (defgeneric set-host-dimensions (host width height)
   (:method ((host display-host) width height)

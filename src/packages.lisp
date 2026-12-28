@@ -31,6 +31,8 @@
    #:*default-host*
    #:display-host
    #:headless-host
+   #:width
+   #:height
    #:host-width
    #:host-height
    #:host-dimensions
