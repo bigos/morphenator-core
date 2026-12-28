@@ -39,7 +39,7 @@
     (latch-frame-damage host nil)
     (multiple-value-bind (latched full-p) (consume-frame-damage host)
       (is (null latched))
-      (is full-p))))
+      (is-true full-p))))
 
 (test offscreen-snapshot-writes-png
   (let ((png-path (merge-pathnames

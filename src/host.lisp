@@ -11,7 +11,7 @@
    (damage-rects :std '())
    (active-damage-rects :std '())
    (frame-damage-rects :std '())
-   (frame-full-redraw-p :std t)
+   (frame-full-redraw-p :std nil)
    (draw-fn :std nil)
    (event-fn :std nil)))
 
@@ -130,13 +130,16 @@ into (:x X :y Y :w W :h H) with numeric X, Y and positive W, H, or return NIL."
   "Latch DAMAGE-RECTS across deferred/async draw callbacks on HOST.
 When DAMAGE-RECTS is NIL, mark the next frame for a full redraw."
   (check-type host display-host)
-  (if damage-rects
-      (unless (frame-full-redraw-p host)
-        (setf (frame-damage-rects host)
-              (append (frame-damage-rects host)
-                      (copy-tree (normalize-damage-rects damage-rects)))))
-      (setf (frame-full-redraw-p host) t
-            (frame-damage-rects host) '()))
+  (let ((norm-rects (normalize-damage-rects damage-rects)))
+    (if norm-rects
+        (unless (frame-full-redraw-p host)
+          (setf (frame-damage-rects host)
+                (append (frame-damage-rects host)
+                        (copy-tree norm-rects))))
+        (if (null damage-rects)
+            (setf (frame-full-redraw-p host) t
+                  (frame-damage-rects host) '())
+            (setf (frame-damage-rects host) '()))))
   (values (frame-damage-rects host) (frame-full-redraw-p host)))
 
 (defun consume-frame-damage (host)
