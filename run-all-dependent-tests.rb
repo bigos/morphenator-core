@@ -28,7 +28,7 @@ systems.each do |folder, script|
   zzz = [folder.to_s]
 
   output = `#{new_dirpath}/#{script}`
-  ols = output.lines.select{ |line| ['rror' 'Did', 'Pass', 'Skip', 'Fail'].collect{ |s| line.index(s) }.any? }
+  ols = output.lines.select{ |line| ['Did', 'Pass', 'Skip', 'Fail'].collect{ |s| line.index(s) }.any? }
   if ols.empty?
     zzz = zzz + ['error']
   else
