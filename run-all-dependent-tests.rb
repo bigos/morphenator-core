@@ -12,56 +12,48 @@ SYSTEMS = %w[
   basic-editor-morph
 ].freeze
 
-LISP_EVAL_SCRIPT = <<~LISP.freeze
-  (require :asdf)
-  (defun ensure-trailing-slash (s)
-    (if (and (plusp (length s))
-             (char= (char s (1- (length s))) #\\/))
-        s
-        (concatenate 'string s "/")))
-  (let* ((sd (uiop:getenv "MORPH_SYS_DIR"))
-         (rd (uiop:getenv "MORPH_ROOT_DIR"))
-         (sys (uiop:getenv "MORPH_SYS"))
-         (tsys (uiop:getenv "MORPH_TEST_SYS"))
-         (forcep (string= "t" (uiop:getenv "MORPH_FORCE"))))
-    (push (uiop:parse-native-namestring (ensure-trailing-slash sd)) asdf:*central-registry*)
-    (push (uiop:parse-native-namestring (ensure-trailing-slash rd)) asdf:*central-registry*)
-    (handler-case
-        (progn
-          (asdf:load-system tsys)
-          (asdf:test-system sys :force forcep))
-      (error (e)
-        (format *error-output* "~&TEST ERROR in ~A: ~A~%" tsys e)
-        (uiop:quit 1))))
-  (uiop:quit 0)
-LISP
+LISP_FORMS = [
+  '(require :asdf)',
+  <<~LISP.tr("\n", ' ').strip,
+    (labels ((ensure-trailing-slash (s)
+               (if (and (plusp (length s))
+                        (char= (char s (1- (length s))) #\\/))
+                   s
+                   (concatenate 'string s "/"))))
+      (let* ((sd (uiop:getenv "MORPH_SYS_DIR"))
+             (rd (uiop:getenv "MORPH_ROOT_DIR"))
+             (sys (uiop:getenv "MORPH_SYS"))
+             (tsys (uiop:getenv "MORPH_TEST_SYS"))
+             (forcep (string= "t" (uiop:getenv "MORPH_FORCE"))))
+        (push (uiop:parse-native-namestring (ensure-trailing-slash sd)) asdf:*central-registry*)
+        (push (uiop:parse-native-namestring (ensure-trailing-slash rd)) asdf:*central-registry*)
+        (handler-case
+            (progn
+              (asdf:load-system tsys)
+              (asdf:test-system sys :force forcep))
+          (error (e)
+            (format *error-output* "~&TEST ERROR in ~A: ~A~%" tsys e)
+            (uiop:quit 1)))))
+  LISP
+  '(uiop:quit 0)'
+].freeze
 
 options = {
   only: nil,
   fail_fast: false,
   force: true,
-  list_only: false
+  list_only: false,
+  root: nil
 }
 
 parser = OptionParser.new do |opts|
-  opts.banner = 'Usage: ./run-all-tests.rb [options]'
+  opts.banner = 'Usage: ./run-all-dependent-tests.rb [options]'
 
-  opts.on('--only SYSTEM', 'Run only one system (morphenator-core, basic-morphenator, demo-morphenator, or basic-editor-morph)') do |sys|
-    options[:only] = sys
-  end
-
-  opts.on('--fail-fast', 'Stop at the first failing test suite') do
-    options[:fail_fast] = true
-  end
-
-  opts.on('--no-force', 'Allow ASDF to skip test-op if already satisfied') do
-    options[:force] = false
-  end
-
-  opts.on('--list', 'Print the test systems and exit') do
-    options[:list_only] = true
-  end
-
+  opts.on('--only SYSTEM', 'Run only one system') { |sys| options[:only] = sys }
+  opts.on('--root DIR', 'Workspace root containing the morph systems') { |dir| options[:root] = dir }
+  opts.on('--fail-fast', 'Stop at the first failing test suite') { options[:fail_fast] = true }
+  opts.on('--no-force', 'Allow ASDF to skip test-op if already satisfied') { options[:force] = false }
+  opts.on('--list', 'Print the test systems and exit') { options[:list_only] = true }
   opts.on('-h', '--help', 'Show this help') do
     puts opts
     exit 0
@@ -92,7 +84,18 @@ if options[:list_only]
   exit 0
 end
 
-root_dir = Pathname.new(__FILE__).realpath.dirname
+script_dir = Pathname.new(__FILE__).realpath.dirname
+root_dir =
+  if options[:root]
+    Pathname.new(options[:root]).expand_path
+  elsif script_dir.join('morphenator-core').directory?
+    script_dir
+  elsif script_dir.basename.to_s == 'morphenator-core' && script_dir.dirname.join('basic-morphenator').directory?
+    script_dir.dirname
+  else
+    script_dir
+  end
+
 lisp_bin = ENV.fetch('LISP_BIN', 'sbcl')
 
 def run_one_system(lisp_bin, root_dir, sys, force:)
@@ -109,20 +112,13 @@ def run_one_system(lisp_bin, root_dir, sys, force:)
     'MORPH_FORCE' => force ? 't' : 'nil'
   }
 
-  cmd = [
-    lisp_bin,
-    '--noinform',
-    '--non-interactive',
-    '--eval', LISP_EVAL_SCRIPT.tr("\n", ' ')
-  ]
+  eval_args = LISP_FORMS.flat_map { |form| ['--eval', form] }
+  cmd = [lisp_bin, '--noinform', '--non-interactive', *eval_args]
 
-  # Stream output live while keeping exit status accurate.
   status = nil
   Open3.popen2e(env, *cmd) do |stdin, io, wait_thr|
     stdin.close
-    io.each_line do |line|
-      print line
-    end
+    io.each_line { |line| print line }
     status = wait_thr.value
   end
 
