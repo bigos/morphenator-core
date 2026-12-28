@@ -10,6 +10,8 @@
    (height :std 400)
    (damage-rects :std '())
    (active-damage-rects :std '())
+   (frame-damage-rects :std '())
+   (frame-full-redraw-p :std t)
    (draw-fn :std nil)
    (event-fn :std nil)))
 
@@ -124,10 +126,34 @@ into (:x X :y Y :w W :h H) with numeric X, Y and positive W, H, or return NIL."
   (setf (damage-rects host) '())
   nil)
 
+(defun latch-frame-damage (host &optional damage-rects)
+  "Latch DAMAGE-RECTS across deferred/async draw callbacks on HOST.
+When DAMAGE-RECTS is NIL, mark the next frame for a full redraw."
+  (check-type host display-host)
+  (if damage-rects
+      (unless (frame-full-redraw-p host)
+        (setf (frame-damage-rects host)
+              (append (frame-damage-rects host)
+                      (copy-tree (normalize-damage-rects damage-rects)))))
+      (setf (frame-full-redraw-p host) t
+            (frame-damage-rects host) '()))
+  (values (frame-damage-rects host) (frame-full-redraw-p host)))
+
+(defun consume-frame-damage (host)
+  "Return (VALUES rects full-redraw-p) latched for the current draw frame on HOST
+and clear the latched frame state."
+  (check-type host display-host)
+  (let ((full-p (frame-full-redraw-p host))
+        (rects (unless (frame-full-redraw-p host)
+                 (frame-damage-rects host))))
+    (setf (frame-full-redraw-p host) nil
+          (frame-damage-rects host) '())
+    (values rects full-p)))
+
 (defgeneric request-redraw (host &optional damage-rects)
   (:documentation "Notify HOST that a redraw is requested, optionally with DAMAGE-RECTS.")
   (:method ((host display-host) &optional damage-rects)
-    (declare (ignore damage-rects))
+    (latch-frame-damage host damage-rects)
     nil))
 
 (defgeneric focus-host (host)
