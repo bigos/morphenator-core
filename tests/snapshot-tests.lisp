@@ -25,13 +25,21 @@
   (let ((host (make-instance 'headless-host :width 320 :height 240))
         (seen-rects nil))
     (defmethod request-redraw ((h headless-host) &optional damage-rects)
-      (setf seen-rects damage-rects))
+      (setf seen-rects damage-rects)
+      (call-next-method))
     (is (not (has-pending-damage-p host)))
     (note-damage host '(10 20 50 60))
     (is (has-pending-damage-p host))
     (flush-damage host)
     (is (not (has-pending-damage-p host)))
-    (is (equal '((:x 10 :y 20 :w 50 :h 60)) seen-rects))))
+    (is (equal '((:x 10 :y 20 :w 50 :h 60)) seen-rects))
+    (multiple-value-bind (latched full-p) (consume-frame-damage host)
+      (is (equal '((:x 10 :y 20 :w 50 :h 60)) latched))
+      (is (not full-p)))
+    (latch-frame-damage host nil)
+    (multiple-value-bind (latched full-p) (consume-frame-damage host)
+      (is (null latched))
+      (is full-p))))
 
 (test offscreen-snapshot-writes-png
   (let ((png-path (merge-pathnames
