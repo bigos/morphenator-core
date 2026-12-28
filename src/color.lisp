@@ -29,6 +29,7 @@
     ("light sky blue"    . (0.529 0.808 0.980 1.0))
     ("sky blue"          . (0.529 0.808 0.922 1.0))
     ("light steel blue"  . (0.690 0.769 0.871 1.0))
+    ("teal"              . (0.0   0.502 0.502 1.0))
     ("cornflower blue"   . (0.392 0.584 0.929 1.0)))
   "Named colors as an alist of (NAME . (R G B A)) with components in 0.0-1.0.")
 
