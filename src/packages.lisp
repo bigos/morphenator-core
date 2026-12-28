@@ -37,6 +37,10 @@
    #:set-host-dimensions
    #:host-damage-rects
    #:active-damage-rects
+   #:frame-damage-rects
+   #:frame-full-redraw-p
+   #:latch-frame-damage
+   #:consume-frame-damage
    #:note-damage
    #:note-full-damage
    #:has-pending-damage-p
