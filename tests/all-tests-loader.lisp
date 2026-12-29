@@ -1,7 +1,7 @@
 ;;; all-tests-loader.lisp
 
-(asdf:load-system :morphenator-core :force t)
-(asdf:load-system :morphenator-core/tests :force t)
+(asdf:load-system :morphenator-core)
+(asdf:load-system :morphenator-core/tests)
 
 (defun in-repl-p ()
   (or (find-package :swank)
