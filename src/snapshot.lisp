@@ -9,23 +9,42 @@
   "Return the active Cairo context when drawing, or NIL."
   (and (boundp 'cairo:*context*) cairo:*context*))
 
+(defmacro with-cairo-save-on ((context) &body body)
+  "Save the Cairo state of CONTEXT, run BODY, and restore CONTEXT on exit.
+CONTEXT is evaluated once and rebound to CAIRO:*CONTEXT* around SAVE,
+the clip application, and RESTORE, so that BODY rebinding CAIRO:*CONTEXT*
+(such as via WITH-OFFSCREEN-SURFACE) cannot corrupt CONTEXT's state stack."
+  (let ((ctx-sym (gensym "CTX")))
+    `(let ((,ctx-sym ,context))
+       (when ,ctx-sym
+         (let ((cairo:*context* ,ctx-sym))
+           (cairo:save)))
+       (unwind-protect
+            (progn ,@body)
+         (when ,ctx-sym
+           (let ((cairo:*context* ,ctx-sym))
+             (cairo:restore)))))))
+
 (defmacro with-clip-rect ((x y width height) &body body)
-  "Clip drawing in the current Cairo context to (X, Y, WIDTH, HEIGHT) for BODY."
+  "Clip drawing in the current Cairo context to (X, Y, WIDTH, HEIGHT) for BODY.
+No-op when there is no active Cairo context."
   (let ((gx (gensym "X"))
         (gy (gensym "Y"))
         (gw (gensym "W"))
-        (gh (gensym "H")))
+        (gh (gensym "H"))
+        (ctx (gensym "CTX")))
     `(let ((,gx ,x)
            (,gy ,y)
            (,gw ,width)
-           (,gh ,height))
-       (cairo:save)
-       (unwind-protect
-            (progn
-              (cairo:rectangle ,gx ,gy ,gw ,gh)
-              (cairo:clip)
-              ,@body)
-         (cairo:restore)))))
+           (,gh ,height)
+           (,ctx (active-cairo-context)))
+       (if ,ctx
+           (with-cairo-save-on (,ctx)
+             (let ((cairo:*context* ,ctx))
+               (cairo:rectangle ,gx ,gy ,gw ,gh)
+               (cairo:clip))
+             ,@body)
+           (progn ,@body)))))
 
 (defun %apply-damage-rects-clip (damage-rects)
   "Add valid damage rectangles from DAMAGE-RECTS to the active Cairo path and clip to them.
@@ -42,20 +61,18 @@ Returns T if at least one clip rectangle was applied, or NIL otherwise."
 
 (defmacro with-damage-clip ((damage-rects) &body body)
   "If DAMAGE-RECTS contains valid rectangles and an active Cairo context exists,
-save Cairo state, clip to DAMAGE-RECTS, run BODY, and restore state.
+save that context's state, clip to DAMAGE-RECTS, run BODY, and restore state.
 Otherwise run BODY directly without clipping."
-  (let ((rects-sym (gensym "DAMAGE-RECTS")))
-    `(let ((,rects-sym ,damage-rects))
-       (if (and ,rects-sym (active-cairo-context))
-           (cairo:save)
-           nil)
-       (unwind-protect
-            (progn
-              (when (and ,rects-sym (active-cairo-context))
-                (%apply-damage-rects-clip ,rects-sym))
-              ,@body)
-         (when (and ,rects-sym (active-cairo-context))
-           (cairo:restore))))))
+  (let ((rects-sym (gensym "DAMAGE-RECTS"))
+        (ctx-sym (gensym "CTX")))
+    `(let* ((,rects-sym ,damage-rects)
+            (,ctx-sym (and ,rects-sym (active-cairo-context))))
+       (if ,ctx-sym
+           (with-cairo-save-on (,ctx-sym)
+             (let ((cairo:*context* ,ctx-sym))
+               (%apply-damage-rects-clip ,rects-sym))
+             ,@body)
+           (progn ,@body)))))
 
 (defun %normalize-image-path (path)
   (check-type path (or pathname string))
