@@ -108,6 +108,8 @@ Key generics and functions:
 
     + host-dimensions, set-host-dimensions — query/set the canvas size
 
+    + damage-rects, active-damage-rects, frame-damage-rects, frame-full-redraw-p — damage slot readers
+
     + note-damage, note-full-damage — queue damage
 
     + has-pending-damage-p, pending-damage, clear-damage — inspect/clear the queue
@@ -182,7 +184,7 @@ Both macros save and restore Cairo state, and are safe to use when no active con
 | Cairo contexts | active-cairo-context, *image-surface-cache*, load-png-surface, get-png-surface, clear-image-surface-cache, with-png-surface, draw-surface                                                                                                                                                                    |
 | Colors         | *named-colors*, clear-rgba-cache, rgba-for-color, set-rgba                                                                                                                                                                                                                                                   |
 | Damage rects   | normalize-damage-rect, normalize-damage-rects, expand-damage-rect, clamp-damage-rect, bounding-damage-rect, with-clip-rect, with-damage-clip                                                                                                                                                                 |
-| Host protocol  | *default-host*, display-host, headless-host, host-width, host-height, host-dimensions, set-host-dimensions, host-damage-rects, active-damage-rects, note-damage, note-full-damage, has-pending-damage-p, pending-damage, clear-damage, flush-damage, request-redraw, focus-host, host-draw-fn, host-event-fn |
+| Host protocol  | *default-host*, display-host, headless-host, host-width, host-height, host-dimensions, set-host-dimensions, damage-rects, active-damage-rects, frame-damage-rects, frame-full-redraw-p, latch-frame-damage, consume-frame-damage, note-damage, note-full-damage, has-pending-damage-p, pending-damage, clear-damage, flush-damage, request-redraw, focus-host, draw-fn, event-fn |
 | Snapshots      | with-offscreen-surface, write-surface-png, capture-snapshot, render-world-snapshot                                                                                                                                                                                                                           |
 
 The package is nicknamed mc for convenience.
