@@ -37,7 +37,7 @@ systems.each do |folder, script|
   reviewed[folder] = zzz
 end
 
-puts "========================================"
+puts "============ aggregated tests ============================"
 reviewed.each do |folder, outcomes|
   puts ''
   puts outcomes
