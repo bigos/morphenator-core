@@ -37,7 +37,7 @@
    #:host-height
    #:host-dimensions
    #:set-host-dimensions
-   #:host-damage-rects
+   #:damage-rects
    #:active-damage-rects
    #:frame-damage-rects
    #:frame-full-redraw-p
@@ -51,8 +51,8 @@
    #:flush-damage
    #:request-redraw
    #:focus-host
-   #:host-draw-fn
-   #:host-event-fn
+   #:draw-fn
+   #:event-fn
 
    ;; Offscreen rendering & snapshots
    #:with-offscreen-surface
