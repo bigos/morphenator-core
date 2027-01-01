@@ -42,7 +42,8 @@
   "Normalize RECT (a plist (:x ... :y ... :w ... :h ...) or list (x y w h))
 into (:x X :y Y :w W :h H) with numeric X, Y and positive W, H, or return NIL."
   (cond
-    ((and (listp rect) (keywordp (car rect)) (getf rect :x))
+    ((and (listp rect) (keywordp (car rect))
+          (not (eq (getf rect :x :missing) :missing)))
      (let ((x (getf rect :x))
            (y (getf rect :y))
            (w (getf rect :w))
@@ -141,15 +142,15 @@ into (:x X :y Y :w W :h H) with numeric X, Y and positive W, H, or return NIL."
 When DAMAGE-RECTS is NIL, mark the next frame for a full redraw."
   (check-type host display-host)
   (let ((norm-rects (normalize-damage-rects damage-rects)))
-    (if norm-rects
-        (unless (frame-full-redraw-p host)
-          (setf (frame-damage-rects host)
-                (append (frame-damage-rects host)
-                        (copy-tree norm-rects))))
-        (if (null damage-rects)
-            (setf (frame-full-redraw-p host) t
-                  (frame-damage-rects host) '())
-            (setf (frame-damage-rects host) '()))))
+    (cond
+      (norm-rects
+       (unless (frame-full-redraw-p host)
+         (setf (frame-damage-rects host)
+               (append (frame-damage-rects host)
+                       (copy-tree norm-rects)))))
+      ((null damage-rects)
+       (setf (frame-full-redraw-p host) t
+             (frame-damage-rects host) '()))))
   (values (frame-damage-rects host) (frame-full-redraw-p host)))
 
 (defun consume-frame-damage (host)
