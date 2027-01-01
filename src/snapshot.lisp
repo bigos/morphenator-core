@@ -46,18 +46,23 @@ No-op when there is no active Cairo context."
              ,@body)
            (progn ,@body)))))
 
+(defun %apply-normalized-damage-clip (valid-rects)
+  "Add pre-normalized VALID-RECTS to the active Cairo path and clip to them.
+Assumes VALID-RECTS is non-empty and CAIRO:*CONTEXT* is bound."
+  (dolist (r valid-rects)
+    (cairo:rectangle (getf r :x)
+                     (getf r :y)
+                     (getf r :w)
+                     (getf r :h)))
+  (cairo:clip)
+  t)
+
 (defun %apply-damage-rects-clip (damage-rects)
   "Add valid damage rectangles from DAMAGE-RECTS to the active Cairo path and clip to them.
 Returns T if at least one clip rectangle was applied, or NIL otherwise."
   (let ((valid-rects (normalize-damage-rects damage-rects)))
     (when (and valid-rects (active-cairo-context))
-      (dolist (r valid-rects)
-        (cairo:rectangle (getf r :x)
-                         (getf r :y)
-                         (getf r :w)
-                         (getf r :h)))
-      (cairo:clip)
-      t)))
+      (%apply-normalized-damage-clip valid-rects))))
 
 (defmacro with-damage-clip ((damage-rects) &body body)
   "If DAMAGE-RECTS contains valid rectangles and an active Cairo context exists,
@@ -70,12 +75,7 @@ Otherwise run BODY directly without clipping."
        (if (and ,valid-sym ,ctx-sym)
            (with-cairo-save-on (,ctx-sym)
              (let ((cairo:*context* ,ctx-sym))
-               (dolist (r ,valid-sym)
-                 (cairo:rectangle (getf r :x)
-                                  (getf r :y)
-                                  (getf r :w)
-                                  (getf r :h)))
-               (cairo:clip))
+               (%apply-normalized-damage-clip ,valid-sym))
              ,@body)
            (progn ,@body)))))
 
