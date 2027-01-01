@@ -68,3 +68,34 @@
            (is (> (file-length (open written :direction :input :element-type '(unsigned-byte 8))) 0)))
       (when (probe-file png-path)
         (delete-file png-path)))))
+
+(test latch-frame-damage-preserves-on-invalid-input
+  (let ((host (make-instance 'mc:headless-host)))
+    (mc:latch-frame-damage host '((:x 10 :y 20 :w 30 :h 40)))
+    ;; Invalid/empty non-nil input should not wipe previously latched damage
+    (mc:latch-frame-damage host '((:x 0 :y 0 :w 0 :h 0)))
+    (is (equal '((:x 10 :y 20 :w 30 :h 40))
+               (mc:frame-damage-rects host)))
+    (is (null (mc:frame-full-redraw-p host)))
+    ;; NIL triggers full redraw and clears partial rects
+    (mc:latch-frame-damage host nil)
+    (is (eq t (mc:frame-full-redraw-p host)))
+    (is (null (mc:frame-damage-rects host)))))
+
+(test normalize-damage-rect-zero-x
+  (is (equal '(:x 0 :y 5 :w 10 :h 10)
+             (mc:normalize-damage-rect '(:x 0 :y 5 :w 10 :h 10)))))
+
+(test with-damage-clip-no-context-and-invalid-rects
+  (let ((ran nil))
+    (mc:with-damage-clip ('((:x 0 :y 0 :w 0 :h 0)))
+      (setf ran :invalid))
+    (is (eq :invalid ran))
+    (mc:with-offscreen-surface (surface 100 100)
+      (declare (ignore surface))
+      (mc:with-damage-clip ('((:x 0 :y 0 :w 0 :h 0)))
+        (setf ran :clipped-invalid))
+      (is (eq :clipped-invalid ran))
+      (mc:with-damage-clip ('((:x 10 :y 10 :w 20 :h 20)))
+        (setf ran :clipped-valid))
+      (is (eq :clipped-valid ran)))))
