@@ -63,14 +63,19 @@ Returns T if at least one clip rectangle was applied, or NIL otherwise."
   "If DAMAGE-RECTS contains valid rectangles and an active Cairo context exists,
 save that context's state, clip to DAMAGE-RECTS, run BODY, and restore state.
 Otherwise run BODY directly without clipping."
-  (let ((rects-sym (gensym "DAMAGE-RECTS"))
+  (let ((valid-sym (gensym "VALID-RECTS"))
         (ctx-sym (gensym "CTX")))
-    `(let* ((,rects-sym ,damage-rects)
-            (,ctx-sym (and ,rects-sym (active-cairo-context))))
-       (if ,ctx-sym
+    `(let ((,valid-sym (normalize-damage-rects ,damage-rects))
+           (,ctx-sym (active-cairo-context)))
+       (if (and ,valid-sym ,ctx-sym)
            (with-cairo-save-on (,ctx-sym)
              (let ((cairo:*context* ,ctx-sym))
-               (%apply-damage-rects-clip ,rects-sym))
+               (dolist (r ,valid-sym)
+                 (cairo:rectangle (getf r :x)
+                                  (getf r :y)
+                                  (getf r :w)
+                                  (getf r :h)))
+               (cairo:clip))
              ,@body)
            (progn ,@body)))))
 
@@ -89,7 +94,9 @@ Otherwise run BODY directly without clipping."
     surface))
 
 (defun get-png-surface (path)
-  "Return a cached Cairo image surface for PATH, loading it on first access."
+  "Return a cached Cairo image surface for PATH, loading it on first access.
+The returned surface is owned by *IMAGE-SURFACE-CACHE*; do NOT pass it to
+CAIRO:DESTROY or WITH-PNG-SURFACE."
   (let ((key (%normalize-image-path path)))
     (or (gethash key *image-surface-cache*)
         (setf (gethash key *image-surface-cache*)
