@@ -21,18 +21,22 @@
              (bounding-damage-rect '((:x 5 :y 10 :w 10 :h 20)
                                      (:x 15 :y 5 :w 15 :h 35))))))
 
+(defclass recording-headless-host (headless-host)
+  ((seen-rects :initform nil :accessor recording-host-seen-rects)))
+
+(defmethod request-redraw ((h recording-headless-host) &optional damage-rects)
+  (setf (recording-host-seen-rects h) damage-rects)
+  (call-next-method))
+
 (test headless-host-damage-flush
-  (let ((host (make-instance 'headless-host :width 320 :height 240))
-        (seen-rects nil))
-    (defmethod request-redraw ((h headless-host) &optional damage-rects)
-      (setf seen-rects damage-rects)
-      (call-next-method))
+  (let ((host (make-instance 'recording-headless-host :width 320 :height 240)))
     (is (not (has-pending-damage-p host)))
     (note-damage host '(10 20 50 60))
     (is (has-pending-damage-p host))
     (flush-damage host)
     (is (not (has-pending-damage-p host)))
-    (is (equal '((:x 10 :y 20 :w 50 :h 60)) seen-rects))
+    (is (equal '((:x 10 :y 20 :w 50 :h 60))
+               (recording-host-seen-rects host)))
     (multiple-value-bind (latched full-p) (consume-frame-damage host)
       (is (equal '((:x 10 :y 20 :w 50 :h 60)) latched))
       (is (not full-p)))
